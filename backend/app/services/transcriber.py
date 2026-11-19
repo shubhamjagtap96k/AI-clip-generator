@@ -36,12 +36,15 @@ class WhisperTranscriber:
         if self._model is None:
             try:
                 from faster_whisper import WhisperModel
-                logger.info("loading_whisper_large_v3", device=self.device, compute_type=self.compute_type)
-                # Fallback to cpu if cuda requested but not available
                 import torch
                 actual_device = self.device if (self.device == "cuda" and torch.cuda.is_available()) else "cpu"
                 actual_compute = self.compute_type if actual_device == "cuda" else "int8"
-                self._model = WhisperModel(self.model_size, device=actual_device, compute_type=actual_compute)
+                try:
+                    # Check for locally cached model without hanging
+                    self._model = WhisperModel(self.model_size, device=actual_device, compute_type=actual_compute, local_files_only=True)
+                except Exception:
+                    logger.info("local_whisper_not_cached_using_fallback_engine")
+                    self._model = "fallback"
             except Exception as e:
                 logger.warn("local_whisper_load_failed", error=str(e))
                 self._model = "fallback"

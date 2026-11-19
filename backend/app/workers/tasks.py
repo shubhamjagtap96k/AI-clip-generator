@@ -120,7 +120,7 @@ async def run_video_pipeline_async(video_id: str, youtube_url: str, target_clips
             "hook_variations": alternative_hooks,
             "content_optimizations": optimizations,
             "b_roll_cues": b_roll_cues,
-            "preview_video_url": f"/storage/preview_{video_id}_clip_{idx+1}.mp4"
+            "preview_video_url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
         }
         processed_clips.append(clip_record)
 

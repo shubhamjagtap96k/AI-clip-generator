@@ -18,6 +18,17 @@ class ExportRenderer:
     applies smart cropping/reframing, loudness normalization (EBU R128), and packages into MP4 or MOV.
     """
 
+    def get_ffmpeg_bin(self) -> str:
+        import shutil
+        cli = shutil.which("ffmpeg")
+        if cli:
+            return cli
+        try:
+            import imageio_ffmpeg
+            return imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return "ffmpeg"
+
     def render_short(
         self,
         raw_video_path: str,
@@ -66,7 +77,7 @@ class ExportRenderer:
 
         # Construct FFmpeg command
         cmd = [
-            "ffmpeg", "-y",
+            self.get_ffmpeg_bin(), "-y",
             "-ss", str(start_time),
             "-t", str(duration),
             "-i", raw_video_path,

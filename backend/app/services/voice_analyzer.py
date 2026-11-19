@@ -33,6 +33,8 @@ class VoiceToneAnalyzer:
         }
         """
         try:
+            if not os.path.exists(audio_path) or os.path.getsize(audio_path) < 1024:
+                raise ValueError("Audio stream is placeholder or empty")
             import librosa
             # Load audio file (16kHz mono)
             y, sr = librosa.load(audio_path, sr=16000, mono=True)

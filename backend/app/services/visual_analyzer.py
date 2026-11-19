@@ -25,6 +25,8 @@ class VisualActivityAnalyzer:
         - Visual activity timeline
         """
         try:
+            if not os.path.exists(video_path) or os.path.getsize(video_path) < 1024:
+                raise RuntimeError(f"Video file is placeholder: {video_path}")
             import cv2
             cap = cv2.VideoCapture(video_path)
             if not cap.isOpened():

@@ -1,7 +1,12 @@
 import os
 import sys
+import asyncio
 from pathlib import Path
 from contextlib import asynccontextmanager
+
+if sys.platform == "win32":
+    # Prevent "Fatal error on SSL transport" / "Event loop is closed" on Windows with asyncpg SSL
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 # Ensure both project root and backend dir are in python path
 current_dir = Path(__file__).resolve().parent

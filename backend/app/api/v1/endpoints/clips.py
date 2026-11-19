@@ -41,6 +41,7 @@ def _map_clip_to_response(c: Clip) -> ClipResponse:
         surprising_fact=c.surprising_fact,
         subtitle_style=c.subtitle_style.value if hasattr(c.subtitle_style, 'value') else str(c.subtitle_style),
         subtitle_language=c.subtitle_language,
+        subtitle_words=c.subtitle_words,
         status=c.status.value if hasattr(c.status, 'value') else str(c.status),
         preview_video_url=c.preview_video_url,
         final_video_url=c.final_video_url,

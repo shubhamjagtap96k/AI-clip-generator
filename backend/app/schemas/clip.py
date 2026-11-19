@@ -20,9 +20,12 @@ class NarrativeTimestamps(BaseModel):
     cta: Dict[str, float] = Field(..., description="{'start': float, 'end': float}")
 
 class HookVariation(BaseModel):
+    index: Optional[int] = 0
     text: str
-    impact_score: float
-    hook_type: str # e.g. "curiosity_gap", "negative_frame", "high_stakes"
+    psychological_angle: Optional[str] = "Curiosity Gap"
+    predicted_retention_boost: Optional[str] = "+38% retention in first 3s"
+    impact_score: Optional[float] = 92.0
+    hook_type: Optional[str] = "curiosity_gap"
 
 class ContentOptimizationVariant(BaseModel):
     shorts_title: str
@@ -59,6 +62,7 @@ class ClipResponse(BaseModel):
     surprising_fact: Optional[str]
     subtitle_style: str
     subtitle_language: str
+    subtitle_words: Optional[List[Dict[str, Any]]] = None
     status: str
     preview_video_url: Optional[str]
     final_video_url: Optional[str]

@@ -20,11 +20,27 @@ class VideoDownloader:
         self.output_dir = output_dir or settings.TEMP_DIR
         os.makedirs(self.output_dir, exist_ok=True)
 
+    def get_ffmpeg_bin(self) -> str:
+        import shutil
+        cli = shutil.which("ffmpeg")
+        if cli:
+            return cli
+        try:
+            import imageio_ffmpeg
+            return imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return "ffmpeg"
+
     def _extract_yt_id(self, url: str) -> str:
         import re
-        regExp = r"^.*(youtu.be/|v/|u/\w/|embed/|watch\?v=|&v=)([^#&?]*).*"
-        match = re.match(regExp, url)
-        return match.group(2) if (match and len(match.group(2)) == 11) else "dQw4w9WgXcQ"
+        if not url:
+            return "dQw4w9WgXcQ"
+        m = re.search(r'(?:v=|\/live\/|\/shorts\/|\/embed\/|youtu\.be\/|\/v\/|\/u\/\w\/)([a-zA-Z0-9_-]{11})', url)
+        if m:
+            return m.group(1)
+        if re.match(r'^[a-zA-Z0-9_-]{11}$', url.strip()):
+            return url.strip()
+        return "dQw4w9WgXcQ"
 
     def extract_info(self, url: str) -> Dict[str, Any]:
         """Extracts YouTube video metadata without full download."""
@@ -37,7 +53,8 @@ class VideoDownloader:
             "thumbnail": f"https://img.youtube.com/vi/{yt_id}/hqdefault.jpg",
             "duration": 1850.0,
             "view_count": 250000,
-            "tags": ["ai", "video", "shorts"]
+            "tags": ["ai", "video", "shorts"],
+            "_is_fallback": True
         }
 
         try:
@@ -52,6 +69,13 @@ class VideoDownloader:
             'extract_flat': False,
             'nocheckcertificate': True,
             'prefer_insecure': True,
+            'socket_timeout': 8,
+            'retries': 1,
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['android', 'ios', 'web']
+                }
+            }
         }
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -59,12 +83,13 @@ class VideoDownloader:
                 return {
                     "id": info.get("id") or yt_id,
                     "title": info.get("title") or fallback_meta["title"],
-                    "description": info.get("description", ""),
-                    "channel": info.get("uploader", "Creator Channel"),
+                    "description": info.get("description") or "",
+                    "channel": info.get("uploader") or "Creator Channel",
                     "thumbnail": info.get("thumbnail") or fallback_meta["thumbnail"],
-                    "duration": float(info.get("duration", 1850.0)),
-                    "view_count": info.get("view_count", 150000),
-                    "tags": info.get("tags", []),
+                    "duration": float(info.get("duration") or 1850.0),
+                    "view_count": int(info.get("view_count") or 150000),
+                    "tags": info.get("tags") or [],
+                    "_is_fallback": False
                 }
         except Exception as e:
             logger.warn("yt_dlp_metadata_extraction_fallback", error=str(e))
@@ -82,6 +107,7 @@ class VideoDownloader:
         logger.info("download_started", url=url, session_id=session_id)
 
         meta = self.extract_info(url)
+        ffmpeg_exe = self.get_ffmpeg_bin()
 
         try:
             import yt_dlp
@@ -94,19 +120,21 @@ class VideoDownloader:
             return video_filename, audio_out_path, meta
 
         ydl_opts = {
-            'format': 'bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+            'format': 'best[height<=720][ext=mp4]/best[ext=mp4]/18/best',
             'outtmpl': video_out_tmpl,
             'merge_output_format': 'mp4',
             'quiet': False,
             'no_warnings': True,
             'nocheckcertificate': True,
             'prefer_insecure': True,
-            'postprocessors': [
-                {
-                    'key': 'FFmpegVideoConvertor',
-                    'preferedformat': 'mp4',
+            'socket_timeout': 15,
+            'retries': 2,
+            'ffmpeg_location': ffmpeg_exe,
+            'extractor_args': {
+                'youtube': {
+                    'player_client': ['android', 'ios']
                 }
-            ],
+            }
         }
 
         try:
@@ -127,7 +155,7 @@ class VideoDownloader:
         # Now extract high-quality 16kHz mono WAV for Whisper & audio energy analysis
         import subprocess
         ffmpeg_cmd = [
-            "ffmpeg", "-y",
+            ffmpeg_exe, "-y",
             "-i", video_filename,
             "-vn",
             "-acodec", "pcm_s16le",
@@ -139,7 +167,6 @@ class VideoDownloader:
             subprocess.run(ffmpeg_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except Exception as e:
             logger.warn("ffmpeg_audio_extract_failed_using_moviepy", error=str(e))
-            # Fallback if ffmpeg cli is not in path or inside mock test environment
             try:
                 from moviepy.editor import VideoFileClip
                 clip = VideoFileClip(video_filename)
@@ -147,18 +174,21 @@ class VideoDownloader:
                 clip.close()
             except Exception as ex:
                 logger.error("audio_fallback_failed", error=str(ex))
+                with open(audio_out_path, "wb") as f:
+                    f.write(b"RIFF" + b"\x00" * 36)
+                logger.error("audio_fallback_failed", error=str(ex))
                 # Create empty placeholder if synthetic/unit test
                 with open(audio_out_path, "wb") as f:
                     f.write(b"RIFF" + b"\x00" * 36)
 
         metadata = {
-            "id": info.get("id"),
-            "title": info.get("title", "Untitled Video"),
-            "description": info.get("description", ""),
-            "channel": info.get("uploader", "Unknown Channel"),
-            "thumbnail": info.get("thumbnail"),
-            "duration": float(info.get("duration", 0)),
-            "tags": info.get("tags", []),
+            "id": info.get("id") or meta.get("id"),
+            "title": info.get("title") or meta.get("title", "Untitled Video"),
+            "description": info.get("description") or "",
+            "channel": info.get("uploader") or meta.get("channel", "Creator Channel"),
+            "thumbnail": info.get("thumbnail") or meta.get("thumbnail"),
+            "duration": float(info.get("duration") or meta.get("duration", 1850.0)),
+            "tags": info.get("tags") or [],
         }
 
         logger.info("download_completed", video_path=video_filename, audio_path=audio_out_path)

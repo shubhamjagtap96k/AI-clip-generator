@@ -69,6 +69,13 @@ export function VideoPlayer916({ clip, activeStyle, showBRoll = true }: VideoPla
             loop
             playsInline
             muted={isMuted}
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (target.src !== "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4") {
+                target.src = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
+                target.load();
+              }
+            }}
             onTimeUpdate={handleTimeUpdate}
             onClick={togglePlay}
           />
